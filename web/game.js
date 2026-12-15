@@ -103,7 +103,12 @@ const S = {
  items: { bucket: 0, flashlight: 0, net: 0, flare: 0, medkit: 0, charm: 0 }, dayN: 1, seen: [], ending: '', salvaged: 0, rescued: 0, lastEvt: '', evNight: 0, fish: 0,
 };
 let chain = { ticket: false, solana: false, connected: false };
-function save() { try { localStorage.setItem('secretisles2', JSON.stringify(S)) } catch (e) { } }
+const FW = 66, FH = 50, fog = new Uint8Array(FW * FH); // map fog of war: 100x100 world cells
+function revealFog() {
+ const cx = Math.floor(S.x / 100), cy = Math.floor(S.y / 100); if (cx === revealFog.cx && cy === revealFog.cy) return; revealFog.cx = cx; revealFog.cy = cy;
+ for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) { const x = cx + dx, y = cy + dy; if (dx * dx + dy * dy <= 36 && x >= 0 && y >= 0 && x < FW && y < FH) fog[y * FW + x] = 1 }
+}
+function save() { try { S.fog = Array.from(fog).join(''); localStorage.setItem('secretisles2', JSON.stringify(S)) } catch (e) { } }
 function load() {
  try {
   const s = JSON.parse(localStorage.getItem('secretisles2')); if (!s) return;
@@ -121,6 +126,7 @@ function load() {
   S.day = clamp(num(s.day, .2), 0, 1); S.playT = num(s.playT, 0); S.deaths = num(s.deaths, 0);
   for (const k in S.items) S.items[k] = clamp(Math.floor(num(s.items && s.items[k], 0)), 0, 9);
   S.dayN = clamp(Math.floor(num(s.dayN, 1)), 1, 9999); S.salvaged = s.salvaged ? 1 : 0; S.seen = Array.isArray(s.seen) ? s.seen.filter(x => typeof x === 'string').slice(0, 20) : []; S.ending = typeof s.ending === 'string' ? s.ending.slice(0, 10) : ''; S.rescued = num(s.rescued, 0); S.evNight = num(s.evNight, 0); S.fish = num(s.fish, 0); S.lastEvt = typeof s.lastEvt === 'string' ? s.lastEvt.slice(0, 10) : '';
+  if (typeof s.fog === 'string' && s.fog.length === FW * FH) for (let i = 0; i < fog.length; i++) fog[i] = s.fog.charCodeAt(i) === 49 ? 1 : 0;
  } catch (e) { }
 }
 
@@ -151,12 +157,13 @@ addEventListener('keydown', e => {
  keys[e.code] = true; audio();
  if (!started) return;
  if (e.code === 'Space' || e.code === 'KeyE') { e.preventDefault(); act() }
- if (e.code === 'KeyC') toggleCraft();
- if (e.code === 'KeyJ' && phase !== 'salvage') journal();
- if (e.code === 'KeyM') { muted = !muted; if (waves) waves.gain.value = muted ? 0 : .05 }
+ if (e.code === 'KeyM') toggleMute();
+ if (window.UI) UI.key(e);
  if (/^Arrow/.test(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false });
+function toggleMute() { muted = !muted; if (waves) waves.gain.value = muted ? 0 : .05; try { localStorage.setItem('isles_mute', muted ? 1 : 0) } catch (e) { } }
+try { muted = localStorage.getItem('isles_mute') === '1' } catch (e) { }
 const stick = $('stick'), knob = $('knob');
 stick.addEventListener('pointerdown', e => { audio(); joy.on = true; joy.id = e.pointerId; const r = stick.getBoundingClientRect(); joy.ox = r.left + r.width / 2; joy.oy = r.top + r.height / 2; stick.setPointerCapture(e.pointerId); mv(e) });
 stick.addEventListener('pointermove', e => { if (joy.on && e.pointerId === joy.id) mv(e) });
@@ -169,16 +176,26 @@ $('bBook') && $('bBook').addEventListener('click', () => { if (phase !== 'salvag
 
 /* ---------------- UI helpers ---------------- */
 let toasts = [];
-function toast(t, c = '#fff') { toasts.push({ t, c, l: 4 }); if (toasts.length > 4) toasts.shift() }
-let banner = null; function big(t, s, c) { banner = { t, s, c, l: 3.2 } }
+function toast(t, c = '#fff') {
+ toasts.push({ t, c, l: 4 }); if (toasts.length > 4) toasts.shift();
+ const box = $('toasts'); if (!box) return; const d = document.createElement('div'); d.className = 'toast'; d.style.setProperty('--c', c); d.textContent = t; box.append(d);
+ while (box.children.length > 4) box.firstChild.remove(); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400) }, 3600);
+}
+let banner = null;
+function big(t, s, c) {
+ banner = { t, s, c, l: 3.2 }; const b = $('banner'); if (!b) return;
+ b.querySelector('.bt').textContent = t; b.querySelector('.bs').textContent = s; b.style.setProperty('--c', c); b.hidden = false;
+ b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(big.tm); big.tm = setTimeout(() => { b.hidden = true }, 3300);
+}
 function dialog(title, html, btns) {
  paused = true; const o = $('ov');
- o.innerHTML = '';
- const h = document.createElement('h2'); h.textContent = title; o.append(h);
- const p = document.createElement('div'); p.className = 'dlgtxt'; p.innerHTML = html; o.append(p);
+ o.innerHTML = ''; const card = document.createElement('div'); card.className = 'card parch frame-corners';
+ const h = document.createElement('h2'); h.textContent = title; card.append(h);
+ const p = document.createElement('div'); p.className = 'dlgtxt'; p.innerHTML = html; card.append(p);
  const row = document.createElement('div'); row.className = 'row';
- btns.forEach(b => { const x = document.createElement('button'); x.textContent = b.l; if (b.alt) x.className = 'alt'; x.disabled = !!b.dis; x.onclick = () => { o.hidden = true; paused = false; if (b.f) b.f() }; row.append(x) });
- o.append(row); o.hidden = false; const f = o.querySelector('button:not([disabled])'); if (f) f.focus();
+ btns.forEach((b, i) => { const x = document.createElement('button'); x.textContent = b.l; x.className = b.alt ? 'btn teal' : i === 0 ? 'btn gold' : 'btn'; x.disabled = !!b.dis; x.onclick = () => { o.hidden = true; paused = false; if (window.UI) UI.dialogClosed(); if (b.f) b.f() }; row.append(x) });
+ card.append(row); o.append(card); o.hidden = false; o.classList.remove('in'); void o.offsetWidth; o.classList.add('in');
+ const f = o.querySelector('button:not([disabled])'); if (f) f.focus();
 }
 
 /* ---------------- crafting ---------------- */
@@ -193,12 +210,7 @@ const RECIPES = [
  { id: 'charm', n: '🧿 เครื่องรางเปลือกหอย', need: { shell: 3, rope: 1 }, d: 'ใช้รับมือเรือผีตอนกลางคืน', item: 1 },
 ];
 const canMake = r => Object.entries(r.need).every(([k, v]) => (S.inv[k] || 0) >= v);
-function toggleCraft() {
- if (!$('ov').hidden) { $('ov').hidden = true; paused = false; return }
- const inv = Object.keys(MAT).map(k => MAT[k] + ' ' + (S.inv[k] || 0)).join(' · ');
- dialog('🔨 คราฟของ', inv + '<br><small>' + RECIPES.map(r => `${r.n}: ${Object.entries(r.need).map(([k, v]) => MAT[k] + v).join(' ')} · ${r.d}`).join('<br>') + '</small>',
-  RECIPES.map(r => ({ l: r.n + (S.tools[r.id] ? ' ✓' : ''), dis: !canMake(r) || !!S.tools[r.id], f: () => craft(r) })).concat([{ l: 'ปิด', alt: 1 }]));
-}
+function toggleCraft() { if (window.UI) UI.toggle('bag', 'craft') }
 function craft(r) {
  for (const [k, v] of Object.entries(r.need)) S.inv[k] -= v;
  if (r.id === 'camp') { if (!onLand(S.x, S.y)) { for (const [k, v] of Object.entries(r.need)) S.inv[k] += v; toast('วางกองไฟได้บนบกเท่านั้น', '#ff8a80'); return } const c = { x: S.x, y: S.y + 20 }; S.camps.push(c); if (S.camps.length > 12) S.camps.shift(); S.camp = { x: S.x, y: S.y }; toast('🏕 จุดกองไฟแล้ว · บันทึกเกม และเกิดใหม่ที่นี่', '#ffb347') }
@@ -297,14 +309,14 @@ function getBottle(e) {
  save();
 }
 function shrine() {
- dialog('◎ ศาลโซลานา', 'แท่นหินสลักสัญลักษณ์สีม่วง-เขียว มีคำจารึกว่า<br><i>"สมบัติของที่นี่เป็นของผู้ที่เชื่อมสองโลกเข้าด้วยกัน"</i><br><br>ขุดหาปริซึมได้เลย แต่ตอนบันทึกขึ้นเชน ต้อง <b>เชื่อมกระเป๋า Phantom</b> ไว้ก่อน (ปุ่มด้านล่างเกม)' + (chain.solana ? '<br><br>✅ คุณเชื่อม Solana แล้ว' : ''), [{ l: 'ตกลง' }]);
+ dialog('◎ ศาลโซลานา', 'แท่นหินสลักสัญลักษณ์สีม่วง-เขียว มีคำจารึกว่า<br><i>"สมบัติของที่นี่เป็นของผู้ที่เชื่อมสองโลกเข้าด้วยกัน"</i><br><br>ขุดหาปริซึมได้เลย แต่ตอนบันทึกขึ้นเชน ต้อง <b>เชื่อมกระเป๋า Phantom</b> ไว้ก่อน (แผง KUB Chain · ปุ่มโซ่)' + (chain.solana ? '<br><br>✅ คุณเชื่อม Solana แล้ว' : ''), [{ l: 'ตกลง' }]);
 }
 function skull() { dialog('💀 หินกะโหลก', S.captain ? 'แผนที่ของกัปตันผีชี้ลงใต้หินกะโหลก ขุดได้เลย!' : 'หินรูปหัวกะโหลกจ้องมองทะเล... บางอย่างถูกซ่อนไว้ แต่ต้องปราบกัปตันผีให้ได้ก่อน (เขาออกมาตอนกลางคืน)', [{ l: 'ตกลง' }]) }
 
 function findSpot(id) {
  if (S.found.includes(id)) return;
  const sp = SPOTS[id]; S.found.push(id); S.pending.push(id); save(); SFX.treasure(); shake = .25;
- big((sp.kind === 1 ? '📜 ภารกิจลับสำเร็จ: ' : '🏆 พบสมบัติ: ') + sp.th, RAR[sp.rar] + ' · กด "บันทึกขึ้นเชน" ด้านล่างเพื่อรับ Relic NFT', RARC[sp.rar]);
+ if (window.UI) UI.treasure(id); else big((sp.kind === 1 ? 'ภารกิจลับสำเร็จ: ' : 'พบสมบัติ: ') + sp.th, RAR[sp.rar], RARC[sp.rar]);
  for (let i = 0; i < 30; i++) parts.push({ x: S.x, y: S.y, vx: R(-160, 160), vy: R(-260, -60), l: 1.2, c: RARC[sp.rar], s: R(2, 5) });
  window.dispatchEvent(new Event('isles:pending'));
  story('s' + id);
@@ -368,15 +380,12 @@ function objective() {
  if (nb < 3) return `ตามหาขวดข้อความของปู่ตามชายหาด (${nb}/3)`;
  if (!f(9)) return 'ขุดหีบของปู่ใต้ปาล์มคู่ ที่อ่าวขวดข้อความ (ทิศใต้)';
  if (!S.tools.raft) return 'คราฟ 🛶 แพ: ไม้ 10 · เชือก 4 · เศษเหล็ก 2';
- if (!chain.ticket) return 'ซื้อ 🎫 ตั๋วข้ามพายุ (0.1 USDT) ที่แผง KUB ด้านล่าง';
+ if (!chain.ticket) return 'ซื้อ 🎫 ตั๋วข้ามพายุ (0.1 USDT) ที่แผง KUB Chain (ปุ่มโซ่)';
  if (!S.captain) return 'ไปเกาะต้องสาป (ตะวันออกสุด) ตอนกลางคืน เผชิญหน้ากัปตันผี';
  if (!f(12)) return 'ขุดหัวใจแห่งหมู่เกาะใต้หินกะโหลก';
  return S.found.length < 12 ? `ตามหาสมบัติที่เหลือ (${S.found.length}/12) · บางเกาะไม่มีอยู่จริง...` : 'คุณพบทุกอย่างแล้ว! บันทึกขึ้นเชนให้ครบ';
 }
-function journal() {
- const pages = Object.keys(STORY).filter(k => S.seen.includes(k));
- dialog('📖 สมุดบันทึกของปู่', pages.length ? pages.map(k => `<b>${STORY[k][0]}</b>`).join('<br>') + '<br><br><small>กดหัวข้อด้านล่างเพื่ออ่านซ้ำ</small>' : 'ยังว่างเปล่า', pages.slice(-4).map(k => ({ l: STORY[k][0].replace(/^📖 |^📜 /, ''), f: () => dialog(STORY[k][0], STORY[k][1], [{ l: 'ปิด' }]) })).concat([{ l: 'ปิด', alt: 1 }]));
-}
+function journal() { if (window.UI) UI.toggle('journal') }
 
 /* ---------------- sea survival: salvage, days, night events, fishing, endings ---------------- */
 const ITEMS = { scrap: '🔩 เศษเหล็ก x2', rope: '🪢 เชือก x2', bucket: '🪣 ถังน้ำ', flashlight: '🔦 ไฟฉาย', net: '🕸 อวน', flare: '🎆 พลุขอความช่วยเหลือ', medkit: '🩹 ชุดปฐมพยาบาล', charm: '🧿 เครื่องรางเก่า', canned: '🥫 อาหารกระป๋อง', bottle: '🧴 น้ำขวด', plank: '🪵 แผ่นไม้' };
@@ -442,8 +451,6 @@ function drawSalvage() {
  if (Math.sin(T * 1.7) > .985) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(0, 0, W, H) }
  ctx.textAlign = 'center'; ctx.font = `bold ${W < 600 ? 30 : 44}px Sarabun`; ctx.fillStyle = salv.t < 10 ? '#ff4d4d' : '#fff'; ctx.fillText('⏱ ' + Math.max(0, Math.ceil(salv.t)), W / 2, 50);
  ctx.font = '15px Sarabun'; ctx.fillStyle = '#ffe9b0'; ctx.fillText('ได้แล้ว: ' + (salv.got.map(i => ITEMS[i].split(' ')[0]).join(' ') || '-'), W / 2, 78);
- toasts.forEach((t, i) => { ctx.globalAlpha = clamp(t.l, 0, 1); ctx.fillStyle = t.c; ctx.fillText(t.t, W / 2, H - 40 - i * 24) }); ctx.globalAlpha = 1;
- if (banner) { ctx.globalAlpha = clamp(banner.l, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, H * .36, W, 74); ctx.fillStyle = banner.c; ctx.font = `bold ${W < 600 ? 20 : 28}px Sarabun`; ctx.fillText(banner.t, W / 2, H * .36 + 34); ctx.fillStyle = '#fff'; ctx.font = '14px Sarabun'; ctx.fillText(banner.s, W / 2, H * .36 + 60); ctx.globalAlpha = 1 }
 }
 /* night events: the right item saves you */
 const EVENTS = [
@@ -539,7 +546,7 @@ function update(dt) {
   const wasStorm = Math.hypot(S.x - STORM.x, S.y - STORM.y) < STORM.r;
   if (inStorm && !wasStorm && !(S.tools.raft && chain.ticket)) {
    nx = S.x; ny = S.y;
-   if (stormWarn <= 0) { stormWarn = 3; SFX.err(); toast(!S.tools.raft ? '🌊 พายุแรงเกินไป! ต้องมี 🛶 แพไม้ไผ่' : '🎫 ต้องมีตั๋วเรือข้ามพายุ (0.1 USDT) · ซื้อได้ที่แผง KUB ด้านล่าง', '#ff8a80') }
+   if (stormWarn <= 0) { stormWarn = 3; SFX.err(); toast(!S.tools.raft ? '🌊 พายุแรงเกินไป! ต้องมี 🛶 แพไม้ไผ่' : '🎫 ต้องมีตั๋วเรือข้ามพายุ (0.1 USDT) · ซื้อได้ที่แผง KUB Chain (ปุ่มโซ่)', '#ff8a80') }
   }
   S.x = nx; S.y = ny;
  }
@@ -574,13 +581,13 @@ function update(dt) {
  // particles
  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.l -= dt } parts = parts.filter(p => p.l > 0);
  toasts.forEach(t => t.l -= dt); toasts = toasts.filter(t => t.l > 0); if (banner) { banner.l -= dt; if (banner.l <= 0) banner = null }
- near = nearest();
+ near = nearest(); revealFog();
  if (Math.floor(T) % 10 === 0 && Math.floor(T - dt) % 10 !== 0) save();
 }
 
 /* ---------------- render ---------------- */
 let W = 0, H = 0, dpr = 1, camX = 0, camY = 0;
-function resize() { dpr = Math.min(2, devicePixelRatio || 1); const r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr }
+function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = W * dpr; cv.height = H * dpr }
 addEventListener('resize', resize);
 let zoomV = 1; const zoom = () => zoomV * (W < 600 ? .78 : 1);
 function islandPath(is, grow, n = 72) { ctx.beginPath(); for (let k = 0; k <= n; k++) { const a = k / n * TAU, r = rad(is, a) + grow; const x = is.x + Math.cos(a) * r, y = is.y + Math.sin(a) * r; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y) } ctx.closePath() }
@@ -643,7 +650,6 @@ function draw() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
  }
  if (hurtT > 0) { ctx.fillStyle = `rgba(255,0,0,${hurtT * .8})`; ctx.fillRect(0, 0, W, H) }
- hud();
 }
 function nightAmount() { const d = S.day; if (d < .55) return 0; if (d < .65) return (d - .55) / .1 * .78; if (d < .92) return .78; if (d < 1) return (1 - d) / .08 * .78; return 0 }
 function drawCamp(x, y) { ctx.fillStyle = '#5a3a1a'; ctx.fillRect(x - 14, y - 3, 28, 6); ctx.save(); ctx.translate(x, y - 4); const f = 1 + Math.sin(T * 12) * .12; ctx.scale(f, f); ctx.fillStyle = '#ff9f1c'; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.quadraticCurveTo(0, -30, 9, 0); ctx.fill(); ctx.fillStyle = '#ffe14d'; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(0, -16, 5, 0); ctx.fill(); ctx.restore(); if (nightAmount() > .1) { const g = ctx.createRadialGradient(x, y, 5, x, y, 70); g.addColorStop(0, 'rgba(255,160,50,.35)'); g.addColorStop(1, 'rgba(255,160,50,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 70, 0, TAU); ctx.fill() } }
@@ -740,7 +746,9 @@ function txt(t, x, y) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(t, x + 1,
 function frame(ts) {
  const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
  if (started && !paused) { if (phase === 'salvage') salvageUpdate(dt); else update(dt) }
- if (phase === 'salvage') drawSalvage(); else draw(); requestAnimationFrame(frame);
+ if (!GAME.menuOpen) { if (phase === 'salvage') drawSalvage(); else draw() }
+ if (window.UI) UI.tick(dt);
+ requestAnimationFrame(frame);
 }
 
 /* ---------------- public bridge for web3.js ---------------- */
@@ -754,14 +762,24 @@ window.ISLES = {
 };
 
 /* ---------------- start ---------------- */
-if (/[?&]debug\b/.test(location.search)) window.__dbg = { S, get ents() { return ents }, get fish() { return fish }, get phase() { return phase }, ISL, act, isNight, setDay: d => S.day = d };
+if (/[?&]debug\b/.test(location.search)) window.__dbg = { S, get ents() { return ents }, get fish() { return fish }, get phase() { return phase }, ISL, act, isNight, setDay: d => S.day = d, endSalvage };
 buildWorld(); load(); resize(); camX = S.x; camY = S.y;
 const lh = ents.find(e => e.t === 'lighthouse'); if (S.light) lh.lit = 1;
 if (S.totem) ents.forEach(e => { if (e.t === 'totem') e.on = 1 });
-$('start').onclick = () => {
- audio(); started = true; $('intro').hidden = true;
+function startGame() {
+ audio(); started = true; GAME.menuOpen = false; resize(); camX = S.x; camY = S.y; if (muted && waves) waves.gain.value = 0;
  if (!S.salvaged && S.playT < 5) { S.seen = S.seen.filter(x => x !== 'intro'); story('intro'); const go = () => { if ($('ov').hidden) startSalvage(); else setTimeout(go, 200) }; setTimeout(go, 300) }
+}
+const GAME = window.GAME = {
+ menuOpen: true, start: startGame, save, dialog, toast, toggleMute, isNight, objective, canMake, xVisible, nightAmount,
+ get S() { return S }, get ents() { return ents }, get phase() { return phase }, get started() { return started }, get paused() { return paused },
+ get boat() { return boat }, get near() { return near }, get fish() { return fish }, get dead() { return dead }, get chain() { return chain },
+ get muted() { return muted }, get totemStep() { return totemStep }, get fog() { return fog },
+ ISL, rad, STORM, WW, WH, FW, FH, SPOTS, RAR, RARC, RECIPES, MAT, ITEMS, STORY, PROMPT, TOTEM_ORDER,
+ setPaused(v) { paused = !!v },
+ craft(i) { const r = RECIPES[i]; if (!r || !canMake(r) || S.tools[r.id]) return SFX.err(); craft(r) },
+ hasSave() { try { const s = JSON.parse(localStorage.getItem('secretisles2')); return s && s.playT > 5 ? s : null } catch (e) { return null } },
+ resetSave() { try { localStorage.removeItem('secretisles2') } catch (e) { } },
 };
-$('start').textContent = S.playT > 5 ? 'สำรวจต่อ 🏝' : 'เริ่มผจญภัย 🏝';
 requestAnimationFrame(frame);
 })();
