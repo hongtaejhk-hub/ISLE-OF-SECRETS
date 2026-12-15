@@ -13,7 +13,10 @@ textarea{width:100%;height:160px;font:12px ui-monospace,monospace;background:#07
 </style></head><body><main>
 <h1>Deploy สัญญา SecretIsles ขึ้น KUB Mainnet</h1>
 <small>หน้านี้ใช้กระเป๋าของคุณ (MetaMask / KUB Wallet) เซ็นเอง · private key ไม่ออกจากกระเป๋า · ใช้ KUB ประมาณ 0.05–0.3 เป็นค่าแก๊ส · ต้องเซ็น 2 ครั้ง</small>
-<div class="card"><button id="go">1) เชื่อมกระเป๋า แล้ว Deploy</button></div>
+<div class="card"><button id="go">1) เชื่อมกระเป๋า แล้ว Deploy</button>
+ <div id="nowallet" hidden style="margin-top:12px"><b>ไม่พบกระเป๋าในเบราว์เซอร์นี้</b> เลือกอย่างใดอย่างหนึ่ง:<br>
+ 📱 มือถือ: <a id="mmLink" href="https://metamask.app.link/dapp/secret-isles.vercel.app/deploy/">เปิดหน้านี้ในแอป MetaMask</a><br>
+ 💻 คอม: ติดตั้งส่วนขยาย <a href="https://metamask.io/download/" target="_blank" rel="noopener">MetaMask</a> แล้วรีเฟรชหน้านี้</div></div>
 <div class="card"><b>สถานะ</b><div id="log">รอเริ่ม…</div></div>
 <div class="card" id="out" hidden>
  <p class="ok"><b>สำเร็จ!</b></p>
@@ -30,16 +33,21 @@ const USDT='0x21CdC3706B8C7B1836Df0E533Dd884069521350B', TICKET=100000n, REVIVE=
 const log=(m,c)=>{const l=document.getElementById('log');l.innerHTML+= '\n'+(c?`<span class="${c}">${m}</span>`:m)};
 const b64=u=>btoa(String.fromCharCode(...u)), b64url=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+// EIP-6963 wallet discovery + wait for late injection
+let found=null;addEventListener('eip6963:announceProvider',e=>{if(!found||/metamask/i.test(e.detail.info.name))found=e.detail.provider});dispatchEvent(new Event('eip6963:requestProvider'));
+async function getWallet(){for(let i=0;i<15;i++){if(found)return found;if(window.ethereum)return window.ethereum;await new Promise(r=>setTimeout(r,200))}return null}
+setTimeout(async()=>{if(!(await getWallet()))document.getElementById('nowallet').hidden=false},1500);
 function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click()}
 document.getElementById('go').onclick=async()=>{
  const btn=document.getElementById('go');btn.disabled=true;document.getElementById('log').textContent='เริ่ม…';
  try{
-  if(!window.ethereum) throw new Error('ไม่พบกระเป๋า: เปิดหน้านี้ในแอป KUB Wallet / MetaMask (เบราว์เซอร์ในแอป)');
+  const ethereum=await getWallet();
+  if(!ethereum){document.getElementById('nowallet').hidden=false;throw new Error('ไม่พบกระเป๋าในเบราว์เซอร์นี้ (ดูวิธีแก้ด้านบน)')}
   const C=await (await fetch('contract.json')).json();
   await ethereum.request({method:'eth_requestAccounts'});
   try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x60'}]})}
   catch(e){await ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:'0x60',chainName:'KUB Mainnet',nativeCurrency:{name:'KUB',symbol:'KUB',decimals:18},rpcUrls:['https://rpc.bitkubchain.io'],blockExplorerUrls:['https://www.kubscan.com']}]})}
-  const prov=new ethers.BrowserProvider(window.ethereum), net=await prov.getNetwork();
+  const prov=new ethers.BrowserProvider(ethereum), net=await prov.getNetwork();
   if(Number(net.chainId)!==CHAIN) throw new Error('ยังไม่ได้อยู่บน KUB Mainnet (chain 96)');
   const signer=await prov.getSigner(), me=await signer.getAddress();
   const bal=await prov.getBalance(me), gp=(await prov.getFeeData()).gasPrice;
