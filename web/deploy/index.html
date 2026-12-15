@@ -52,6 +52,8 @@ document.getElementById('go').onclick=async()=>{
   const signer=await prov.getSigner(), me=await signer.getAddress();
   const bal=await prov.getBalance(me), gp=(await prov.getFeeData()).gasPrice;
   log(`กระเป๋า ${me}\nยอด ${ethers.formatEther(bal)} KUB · gasPrice ${ethers.formatUnits(gp,'gwei')} gwei`);
+  const need=6500000n*gp*12n/10n; log(`ต้องมี KUB ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
+  if(bal<need) throw new Error(`KUB ไม่พอจ่ายค่าแก๊ส: มี ${ethers.formatEther(bal)} KUB ต้องเติมอย่างน้อย ${Number(ethers.formatEther(need-bal)).toFixed(3)} KUB เข้า ${me} บน KUB Mainnet แล้วกดใหม่`);
   const tx={type:0,gasPrice:gp};
   log('ขั้น 1/2: deploy สัญญา (เซ็นในกระเป๋า)…');
   const F=new ethers.ContractFactory(C.abi,C.bytecode,signer);
