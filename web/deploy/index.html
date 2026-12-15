@@ -11,9 +11,12 @@ button:disabled{opacity:.4;cursor:default}.mono{font:13px ui-monospace,monospace
 textarea{width:100%;height:160px;font:12px ui-monospace,monospace;background:#071c24;color:#cfe;border-radius:8px;border:1px solid #c98a22;box-sizing:border-box}
 .ok{color:#9cff8a}.err{color:#ff8a8a}a{color:#7fdcff}small{opacity:.75}
 </style></head><body><main>
-<h1>Deploy สัญญา SecretIsles ขึ้น KUB Mainnet</h1>
+<h1>Deploy สัญญา SecretIsles ขึ้น KUB Chain</h1>
 <small>หน้านี้ใช้กระเป๋าของคุณ (MetaMask / KUB Wallet) เซ็นเอง · private key ไม่ออกจากกระเป๋า · ใช้ KUB ประมาณ 0.05–0.3 เป็นค่าแก๊ส · ต้องเซ็น 2 ครั้ง</small>
-<div class="card"><button id="go">1) เชื่อมกระเป๋า แล้ว Deploy</button>
+<div class="card"><div style="display:flex;gap:10px;margin-bottom:12px">
+ <label style="flex:1;padding:10px;border:2px solid #c98a22;border-radius:10px;cursor:pointer"><input type="radio" name="net" value="96" checked> <b>KUB Mainnet</b><br><small>ของจริง · ใช้ KUB จริง · ใช้ส่งงาน</small></label>
+ <label style="flex:1;padding:10px;border:2px solid #4a8;border-radius:10px;cursor:pointer"><input type="radio" name="net" value="25925"> <b>KUB Testnet</b><br><small>ทดลองฟรี · ใช้ tKUB · ได้ USDT ทดลอง 10</small></label></div>
+ <button id="go">1) เชื่อมกระเป๋า แล้ว Deploy</button>
  <div id="nowallet" hidden style="margin-top:12px"><b>ไม่พบกระเป๋าในเบราว์เซอร์นี้</b> เลือกอย่างใดอย่างหนึ่ง:<br>
  📱 มือถือ: <a id="mmLink" href="https://metamask.app.link/dapp/secret-isles.vercel.app/deploy/">เปิดหน้านี้ในแอป MetaMask</a><br>
  💻 คอม: ติดตั้งส่วนขยาย <a href="https://metamask.io/download/" target="_blank" rel="noopener">MetaMask</a> แล้วรีเฟรชหน้านี้</div></div>
@@ -29,7 +32,9 @@ textarea{width:100%;height:160px;font:12px ui-monospace,monospace;background:#07
 </main>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 <script>
-const USDT='0x21CdC3706B8C7B1836Df0E533Dd884069521350B', TICKET=100000n, REVIVE=50000n, CHAIN=96;
+const MAINNET_USDT='0x21CdC3706B8C7B1836Df0E533Dd884069521350B', TICKET=100000n, REVIVE=50000n;
+const NETS={96:{hex:'0x60',name:'KUB Mainnet',sym:'KUB',rpc:['https://rpc.bitkubchain.io','https://rpc.kubchain.io'],explorer:'https://www.kubscan.com'},
+ 25925:{hex:'0x6545',name:'KUB Testnet',sym:'tKUB',rpc:['https://rpc-testnet.bitkubchain.io'],explorer:'https://testnet.kubscan.com'}};
 const log=(m,c)=>{const l=document.getElementById('log');l.innerHTML+= '\n'+(c?`<span class="${c}">${m}</span>`:m)};
 const b64=u=>btoa(String.fromCharCode(...u)), b64url=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -45,16 +50,20 @@ document.getElementById('go').onclick=async()=>{
   if(!ethereum){document.getElementById('nowallet').hidden=false;throw new Error('ไม่พบกระเป๋าในเบราว์เซอร์นี้ (ดูวิธีแก้ด้านบน)')}
   const C=await (await fetch('contract.json')).json();
   await ethereum.request({method:'eth_requestAccounts'});
-  try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x60'}]})}
-  catch(e){await ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:'0x60',chainName:'KUB Mainnet',nativeCurrency:{name:'KUB',symbol:'KUB',decimals:18},rpcUrls:['https://rpc.bitkubchain.io'],blockExplorerUrls:['https://www.kubscan.com']}]})}
+  const CHAIN=Number(document.querySelector('input[name=net]:checked').value), N=NETS[CHAIN]; log('เครือข่าย: '+N.name);
+  try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:N.hex}]})}
+  catch(e){await ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:N.hex,chainName:N.name,nativeCurrency:{name:'KUB',symbol:N.sym,decimals:18},rpcUrls:N.rpc,blockExplorerUrls:[N.explorer]}]})}
   const prov=new ethers.BrowserProvider(ethereum), net=await prov.getNetwork();
-  if(Number(net.chainId)!==CHAIN) throw new Error('ยังไม่ได้อยู่บน KUB Mainnet (chain 96)');
+  if(Number(net.chainId)!==CHAIN) throw new Error(`ยังไม่ได้อยู่บน ${N.name} (chain ${CHAIN}) · สลับเครือข่ายในกระเป๋าแล้วลองใหม่`);
   const signer=await prov.getSigner(), me=await signer.getAddress();
   const bal=await prov.getBalance(me), gp=(await prov.getFeeData()).gasPrice;
-  log(`กระเป๋า ${me}\nยอด ${ethers.formatEther(bal)} KUB · gasPrice ${ethers.formatUnits(gp,'gwei')} gwei`);
-  const need=6500000n*gp*12n/10n; log(`ต้องมี KUB ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
-  if(bal<need) throw new Error(`KUB ไม่พอจ่ายค่าแก๊ส: มี ${ethers.formatEther(bal)} KUB ต้องเติมอย่างน้อย ${Number(ethers.formatEther(need-bal)).toFixed(3)} KUB เข้า ${me} บน KUB Mainnet แล้วกดใหม่`);
+  log(`กระเป๋า ${me}\nยอด ${ethers.formatEther(bal)} ${N.sym} · gasPrice ${ethers.formatUnits(gp,'gwei')} gwei`);
+  const need=(CHAIN===96?6500000n:8000000n)*gp*12n/10n; log(`ต้องมี ${N.sym} ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
+  if(bal<need) throw new Error(`${N.sym} ไม่พอจ่ายค่าแก๊ส: มี ${ethers.formatEther(bal)} ต้องเติมอย่างน้อย ${Number(ethers.formatEther(need-bal)).toFixed(3)} ${N.sym} เข้า ${me} บน ${N.name} แล้วกดใหม่`);
   const tx={type:0,gasPrice:gp};
+  let USDT=MAINNET_USDT;
+  if(CHAIN!==96){log('ขั้นเตรียม: deploy USDT ทดลอง (เซ็นในกระเป๋า)…');const M=await new ethers.ContractFactory(C.mock.abi,C.mock.bytecode,signer).deploy(tx);await M.waitForDeployment();USDT=await M.getAddress();log('USDT ทดลอง: '+USDT,'ok');
+   log('แจก USDT ทดลอง 10 ให้กระเป๋าคุณ (เซ็น)…');await (await M.mint(me,10000000n,tx)).wait();log('ได้ USDT ทดลอง 10 แล้ว','ok')}
   log('ขั้น 1/2: deploy สัญญา (เซ็นในกระเป๋า)…');
   const F=new ethers.ContractFactory(C.abi,C.bytecode,signer);
   const game=await F.deploy(USDT,TICKET,REVIVE,tx);
@@ -66,11 +75,11 @@ document.getElementById('go').onclick=async()=>{
   const r=await (await game.addSpots(list,tx)).wait(); log('tx: '+r.hash,'ok');
   const key=rnd(16), enc={}; const te=new TextEncoder();
   for(const [id,c] of Object.entries(codes)){const b=te.encode(c);enc[id]=b64(b.map((x,i)=>x^key[i%16]))}
-  const cfg={chainId:96,chainName:'KUB Mainnet',rpc:['https://rpc.bitkubchain.io','https://rpc.kubchain.io'],explorer:'https://www.kubscan.com',
+  const cfg={chainId:CHAIN,chainName:N.name,rpc:N.rpc,explorer:N.explorer,
    game:addr,usdt:USDT,usdtDecimals:6,ticket:Number(TICKET),revive:Number(REVIVE),deployTx,k:b64(key),c:enc};
   const cfgText='// Generated by web/deploy (browser deploy)\nwindow.ISLES_CONFIG = '+JSON.stringify(cfg,null,1)+';\n';
   const bak=JSON.stringify({...cfg,codes,addSpotsTx:r.hash,deployer:me},null,1);
-  document.getElementById('addr').innerHTML=`${addr}<br><a target="_blank" href="https://www.kubscan.com/address/${addr}">ดูบน KubScan</a>`;
+  document.getElementById('addr').innerHTML=`${addr}<br><a target="_blank" href="${N.explorer}/address/${addr}">ดูบน KubScan</a>`;
   document.getElementById('cfg').value=cfgText; document.getElementById('out').hidden=false;
   document.getElementById('dlCfg').onclick=()=>save('config.js',cfgText); document.getElementById('dlBak').onclick=()=>save('deployment-backup.json',bak);
   try{localStorage.setItem('isles_deploy_backup',bak)}catch(e){}
