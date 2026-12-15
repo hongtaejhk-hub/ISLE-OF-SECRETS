@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>เกาะลับสมบัติ · Secret Isles (KUB Chain)</title>
+<meta name="description" content="เกมเอาตัวรอดล่าสมบัติบนหมู่เกาะ สมบัติทุกชิ้นบันทึกเป็น Relic NFT บน KUB Chain">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&family=Mitr:wght@500&display=swap">
+<style>
+:root{--sea:#0b5d7a;--sand:#ecd9a0;--gold:#ffd60a;--ink:#062a3a;--card:#0d3b4f}
+*{box-sizing:border-box}html,body{margin:0;background:#04202d;color:#f1faee;font:16px/1.5 Sarabun,system-ui,sans-serif}
+header{padding:14px 16px 6px;max-width:1100px;margin:auto}h1{font:500 clamp(26px,5vw,40px) Mitr,sans-serif;margin:0;color:var(--sand);text-shadow:0 3px 0 #7a4f1d}
+header p{margin:2px 0 0;opacity:.85}
+.wrap{position:relative;max-width:1100px;margin:8px auto;height:min(72vh,680px);min-height:420px;border-radius:18px;overflow:hidden;border:3px solid #e9c46a;box-shadow:0 0 30px rgba(233,196,106,.25);touch-action:none}
+canvas{width:100%;height:100%;display:block}
+#intro,#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:rgba(4,32,45,.88);gap:8px;overflow:auto}
+#intro[hidden],#ov[hidden]{display:none}
+#intro h2,#ov h2{font:500 clamp(24px,4vw,34px) Mitr,sans-serif;margin:0;color:var(--gold)}
+.dlgtxt{max-width:56ch}.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+button{font:700 16px Sarabun,sans-serif;min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#e76f51;color:#fff;cursor:pointer;box-shadow:0 4px 0 #9c3d25}
+button:disabled{opacity:.45;cursor:not-allowed}button.alt{background:#2a6f97;box-shadow:0 4px 0 #173f56}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#ctrl{position:absolute;inset:auto 0 0 0;height:170px;pointer-events:none;display:none}
+.touch #ctrl{display:block}
+#stick{position:absolute;left:18px;bottom:18px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.5);transform:translate(-50%,-50%)}
+#bAct,#bCraft{position:absolute;pointer-events:auto;border-radius:50%;width:84px;height:84px;font-size:30px;padding:0}
+#bAct{right:22px;bottom:30px}#bBook{position:absolute;pointer-events:auto;right:44px;bottom:126px;width:54px;height:54px;border-radius:50%;padding:0;font-size:22px;background:#6b4a22;box-shadow:0 4px 0 #3b2812}#bCraft{right:120px;bottom:18px;width:62px;height:62px;font-size:24px;background:#2a6f97;box-shadow:0 4px 0 #173f56}
+.keys{max-width:1100px;margin:0 auto;padding:0 16px;font-size:14px;opacity:.8}
+kbd{background:#123;border:1px solid #456;border-radius:5px;padding:0 6px}
+#kub{max-width:1100px;margin:14px auto 30px;padding:16px;background:var(--card);border-radius:18px;border:2px solid #1f6f8a}
+#kub h2{font:500 24px Mitr,sans-serif;margin:0;color:var(--gold)}.kh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#kNet{font-size:13px;background:#062a3a;padding:4px 10px;border-radius:99px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:12px}
+.box{background:rgba(0,0,0,.2);border-radius:14px;padding:12px}.box h3{margin:0 0 6px;font-size:17px}
+.muted{opacity:.7;font-size:14px;margin:4px 0}#kLast{word-break:break-all}#kStatus{min-height:24px;margin:8px 0 0;font-weight:700}#kStatus.ok{color:#7dff8a}#kStatus.err{color:#ff8a80}
+.wbtn{display:inline-flex;align-items:center;gap:6px;margin:4px 6px 4px 0;background:#2a6f97;box-shadow:0 4px 0 #173f56}.wbtn img{width:22px;height:22px}
+.pend{border-left:4px solid;padding:4px 8px;margin:4px 0;background:rgba(255,255,255,.05);border-radius:6px;font-size:14px}
+#kRelics{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.relic{text-align:center;font-size:12px}.relic img{width:100%;border-radius:10px;display:block}
+#kBoard{margin:0;padding-left:22px;font-size:14px}a{color:#7fdbff}
+.sol{background:linear-gradient(90deg,#9945ff,#14f195);box-shadow:0 4px 0 #4b2a80}
+footer{max-width:1100px;margin:0 auto 30px;padding:0 16px;font-size:13px;opacity:.7}
+</style>
+</head>
+<body>
+<header><h1>🏝 เกาะลับสมบัติ</h1><p>เอาตัวรอดกลางทะเลทีละวัน สำรวจหมู่เกาะ (ที่บางเกาะไม่มีอยู่จริง) ขุดสมบัติ ไขภารกิจลับ แล้วจารึกชื่อคุณเป็นผู้ค้นพบคนแรกของโลกบน KUB Chain</p></header>
+<div class="wrap" id="wrap">
+ <canvas id="game" aria-label="เกมเกาะลับสมบัติ"></canvas>
+ <div id="ctrl"><div id="stick"><div id="knob"></div></div><button id="bCraft" aria-label="คราฟของ">🔨</button><button id="bBook" aria-label="สมุดบันทึก">📖</button><button id="bAct" aria-label="ใช้ / โจมตี">✋</button></div>
+ <div id="intro">
+  <h2>🏝 เกาะลับสมบัติ</h2><p style="margin:0;color:#e9d8a6"><i>เรื่องราวของหลานผู้ออกตามหาปู่ "กัปตันหางแดง" ที่หายไปในทะเลต้องสาปเมื่อ 40 ปีก่อน</i></p>
+  <p class="dlgtxt">พายุซัดเรือของคุณจนกำลังจม! มีเวลา <b>30 วินาที</b> คว้าเสบียงให้ได้มากที่สุดแล้วหนีลงเรือแคนู<br>จากนั้นเอาตัวรอด <b>ทีละวัน</b> ตกปลา หาน้ำ คราฟเครื่องมือ สำรวจหมู่เกาะกว่า 10 เกาะ ระวัง <b>เกาะหลอก</b> ภาพลวงตา เกาะเต่ายักษ์ที่ดำน้ำได้ และกากบาทกับดัก คราฟของจากวัตถุดิบที่หายาก และรับมือ <b>เหตุการณ์ประหลาดยามค่ำคืน</b> ด้วยไอเทมที่ถูกต้อง ตามหา <b>หัวใจแห่งหมู่เกาะ</b> หลังพายุบนเกาะต้องสาป... ถ้าพลาด คุณจะหลับใหลกับเหล่าปลา</p>
+  <p class="dlgtxt" style="font-size:14px;opacity:.8">มีสมบัติและภารกิจลับ 12 อย่าง · ทุกชิ้นบันทึกเป็น Relic NFT บน KUB ได้ · คนแรกที่เจอหัวใจแห่งหมู่เกาะได้ 80% ของกองสมบัติ USDT</p>
+  <button id="start">เริ่มผจญภัย 🏝</button>
+ </div>
+ <div id="ov" hidden></div>
+</div>
+<p class="keys">คอมพิวเตอร์: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> เดิน/พายเรือ (เดินลงทะเลจะขึ้นเรือเอง) · <kbd>E</kbd> หรือ <kbd>Space</kbd> ใช้/โจมตี/ตกปลา (บนเรือ) · <kbd>C</kbd> คราฟ · <kbd>J</kbd> สมุดบันทึกของปู่ · <kbd>M</kbd> ปิดเสียง · มือถือ: จอยซ้าย ปุ่ม ✋ และ 🔨</p>
+
+<section id="kub" aria-label="KUB Chain">
+ <div class="kh"><h2>⛓ บันทึกการสำรวจบน KUB Chain</h2><span id="kNet">กำลังโหลด</span></div>
+ <p class="muted"><span id="kContract"></span> · <button id="kRefresh" class="alt" style="min-height:32px;padding:0 10px;font-size:14px">↻ รีเฟรช</button></p>
+ <div class="grid">
+  <div class="box"><h3>👛 กระเป๋า</h3>
+   <div id="kConnect"><div id="kWallets"></div></div>
+   <div id="kMe" hidden><b id="kAddr"></b><br><span id="kBal"></span><br><span id="kStats" class="muted"></span></div>
+   <p id="kStatus" role="status"></p><p id="kLast" class="muted"></p>
+  </div>
+  <div class="box"><h3>📜 สมบัติรอบันทึก</h3><div id="kPending"></div><button id="kClaim" disabled>📜 บันทึกขึ้นเชน</button></div>
+  <div class="box"><h3>💰 กองสมบัติ (USDT)</h3><p style="font-size:22px;margin:0" id="kPot">-</p>
+   <p class="muted">ตั๋วเรือข้ามพายุ 0.1 USDT และการชุบชีวิต 0.05 USDT ไหลเข้ากองนี้ คนแรกที่บันทึก "หัวใจแห่งหมู่เกาะ" ได้ 80%</p>
+   <p id="kTicket"></p><button id="kBuyTicket">🎫 ซื้อตั๋วเรือ 0.1 USDT</button></div>
+  <div class="box"><h3>◎ Solana</h3><p id="kSol" class="muted">เชื่อมกระเป๋า Phantom เพื่อปลดล็อกสมบัติบนเกาะโซลานา</p><button id="kLinkSol" class="sol">◎ เชื่อม Phantom</button>
+   <p class="muted">เซ็นข้อความฟรีใน Phantom แล้วลายเซ็น ed25519 จะถูกเก็บบน KUB ให้ทุกคนตรวจสอบได้</p></div>
+  <div class="box"><h3>🗿 Relic NFT ของฉัน</h3><div id="kRelics"><p class="muted">เชื่อมกระเป๋าเพื่อดู Relic</p></div></div>
+  <div class="box"><h3>🏆 นักสำรวจอันดับต้น (บนเชน)</h3><ol id="kBoard"><li>-</li></ol></div>
+ </div>
+</section>
+<footer>สร้างด้วย AI (Claude) สำหรับงาน AI Arcade 2026 · สัญญาบน KUB Mainnet (chain 96) · ภาพ Relic เก็บบนเชนทั้งหมด</footer>
+<script>document.body.classList.toggle('touch',matchMedia('(pointer:coarse)').matches)</script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js"></script>
+<script src="game.js"></script>
+<script src="web3.js"></script>
+</body>
+</html>

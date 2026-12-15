@@ -1,0 +1,14 @@
+[
+ {"id":1,"name":"Old Compass","th":"เข็มทิศเก่า","kind":0,"rarity":0,"points":10,"island":0},
+ {"id":2,"name":"Coconut Crown","th":"มงกุฎมะพร้าว","kind":0,"rarity":0,"points":15,"island":1},
+ {"id":3,"name":"Lagoon Pearl","th":"ไข่มุกลากูน","kind":0,"rarity":1,"points":30,"island":1},
+ {"id":4,"name":"Keeper's Lantern","th":"ตะเกียงผู้เฝ้าประภาคาร","kind":1,"rarity":1,"points":40,"island":2},
+ {"id":5,"name":"Sunken Bell","th":"ระฆังจมทะเล","kind":0,"rarity":1,"points":30,"island":2},
+ {"id":6,"name":"Totem Seal","th":"ตราผนึกโทเท็ม","kind":1,"rarity":2,"points":60,"island":3},
+ {"id":7,"name":"Jade Idol","th":"รูปเคารพหยก","kind":0,"rarity":2,"points":50,"island":3},
+ {"id":8,"name":"Bottle Letters","th":"จดหมายในขวด","kind":1,"rarity":1,"points":40,"island":4},
+ {"id":9,"name":"Smuggler's Chest","th":"หีบลับโจรสลัด","kind":0,"rarity":2,"points":50,"island":4},
+ {"id":10,"name":"Solana Prism","th":"ปริซึมโซลานา","kind":0,"rarity":2,"points":50,"island":5,"needSolana":true},
+ {"id":11,"name":"Ghost Captain Seal","th":"ตราผนึกกัปตันผี","kind":1,"rarity":2,"points":80,"island":6,"needTicket":true},
+ {"id":12,"name":"Heart of the Isles","th":"หัวใจแห่งหมู่เกาะ","kind":2,"rarity":3,"points":150,"island":6,"needTicket":true}
+]

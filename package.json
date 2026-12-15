@@ -1,0 +1,31 @@
+{
+  "name": "secretisles",
+  "version": "1.0.0",
+  "description": "Secret Isles (เกาะลับสมบัติ) - island survival treasure hunt with on-chain relics on KUB Chain",
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "chain": "hardhat node",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost",
+    "deploy:mainnet": "hardhat run scripts/deploy.js --network kubMainnet",
+    "dev": "node tools/dev-server.js",
+    "verify:mainnet": "hardhat run scripts/verify.js --network kubMainnet"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.2",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-chai-matchers": "^2.0.8",
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
+    "@nomicfoundation/hardhat-network-helpers": "^1.0.12",
+    "@nomicfoundation/hardhat-verify": "^2.1.4",
+    "bs58": "^5.0.0",
+    "chai": "^4.5.0",
+    "ethers": "^6.13.4",
+    "hardhat": "^2.22.17",
+    "solc": "0.8.24",
+    "tweetnacl": "^1.0.3"
+  }
+}
