@@ -43,6 +43,17 @@ let found=null;addEventListener('eip6963:announceProvider',e=>{if(!found||/metam
 async function getWallet(){for(let i=0;i<15;i++){if(found)return found;if(window.ethereum)return window.ethereum;await new Promise(r=>setTimeout(r,200))}return null}
 setTimeout(async()=>{if(!(await getWallet()))document.getElementById('nowallet').hidden=false},1500);
 function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click()}
+const hx=v=>'0x'+BigInt(v).toString(16);
+function errText(e){const parts=[e.shortMessage,e.message,e.info&&e.info.error&&e.info.error.message,e.error&&e.error.message,e.data&&e.data.message,e.code&&('code '+e.code)].filter(Boolean);
+ if(/reject|denied|4001/i.test(parts.join(' ')))return 'คุณกดยกเลิกในกระเป๋า';return [...new Set(parts)].join(' · ').slice(0,400)}
+// send via the wallet's plain eth_sendTransaction (works with MetaMask, KUB Wallet, OKX, Bitget…)
+async function send(ethereum,prov,from,o,fallbackGas,label){
+ let gas; try{gas=(await prov.estimateGas({from,...o}))*13n/10n}catch(e){gas=fallbackGas}
+ const gp=(await prov.getFeeData()).gasPrice;
+ const p={from,data:o.data,gas:hx(gas),gasPrice:hx(gp)}; if(o.to)p.to=o.to;
+ log(`${label}: รอเซ็นในกระเป๋า… (gas ${gas})`);
+ const h=await ethereum.request({method:'eth_sendTransaction',params:[p]}); log('tx: '+h);
+ const r=await prov.waitForTransaction(h,1,300000); if(!r||r.status!==1)throw new Error('ธุรกรรมล้มเหลวบนเชน: '+h); return r}
 document.getElementById('go').onclick=async()=>{
  const btn=document.getElementById('go');btn.disabled=true;document.getElementById('log').textContent='เริ่ม…';
  try{
@@ -58,21 +69,18 @@ document.getElementById('go').onclick=async()=>{
   const signer=await prov.getSigner(), me=await signer.getAddress();
   const bal=await prov.getBalance(me), gp=(await prov.getFeeData()).gasPrice;
   log(`กระเป๋า ${me}\nยอด ${ethers.formatEther(bal)} ${N.sym} · gasPrice ${ethers.formatUnits(gp,'gwei')} gwei`);
-  const need=(CHAIN===96?6500000n:8000000n)*gp*12n/10n; log(`ต้องมี ${N.sym} ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
+  const need=(CHAIN===96?7000000n:8000000n)*gp*12n/10n; log(`ต้องมี ${N.sym} ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
   if(bal<need) throw new Error(`${N.sym} ไม่พอจ่ายค่าแก๊ส: มี ${ethers.formatEther(bal)} ต้องเติมอย่างน้อย ${Number(ethers.formatEther(need-bal)).toFixed(3)} ${N.sym} เข้า ${me} บน ${N.name} แล้วกดใหม่`);
   const tx={type:0,gasPrice:gp};
   let USDT=MAINNET_USDT;
-  if(CHAIN!==96){log('ขั้นเตรียม: deploy USDT ทดลอง (เซ็นในกระเป๋า)…');const M=await new ethers.ContractFactory(C.mock.abi,C.mock.bytecode,signer).deploy(tx);await M.waitForDeployment();USDT=await M.getAddress();log('USDT ทดลอง: '+USDT,'ok');
-   log('แจก USDT ทดลอง 10 ให้กระเป๋าคุณ (เซ็น)…');await (await M.mint(me,10000000n,tx)).wait();log('ได้ USDT ทดลอง 10 แล้ว','ok')}
-  log('ขั้น 1/2: deploy สัญญา (เซ็นในกระเป๋า)…');
-  const F=new ethers.ContractFactory(C.abi,C.bytecode,signer);
-  const game=await F.deploy(USDT,TICKET,REVIVE,tx);
-  const deployTx=game.deploymentTransaction().hash; log('tx: '+deployTx);
-  await game.waitForDeployment(); const addr=await game.getAddress(); log('สัญญา: '+addr,'ok');
+  if(CHAIN!==96){const r0=await send(ethereum,prov,me,{data:C.mock.bytecode},800000n,'ขั้นเตรียม: deploy USDT ทดลอง');USDT=r0.contractAddress;log('USDT ทดลอง: '+USDT,'ok');
+   const M=new ethers.Interface(C.mock.abi);await send(ethereum,prov,me,{to:USDT,data:M.encodeFunctionData('mint',[me,10000000n])},120000n,'แจก USDT ทดลอง 10');log('ได้ USDT ทดลอง 10 แล้ว','ok')}
+  const GI=new ethers.Interface(C.abi);
+  const r1=await send(ethereum,prov,me,{data:C.bytecode+GI.encodeDeploy([USDT,TICKET,REVIVE]).slice(2)},5600000n,'ขั้น 1/2: deploy สัญญาเกม');
+  const deployTx=r1.hash, addr=r1.contractAddress; log('สัญญา: '+addr,'ok');
   const codes={}, list=C.spots.map(s=>{const code='SI-'+b64url(rnd(9));codes[s.id]=code;
    return {id:s.id,codeHash:ethers.solidityPackedKeccak256(['address','uint16','string'],[addr,s.id,code]),kind:s.kind,rarity:s.rarity,points:s.points,island:s.island,needSolana:!!s.needSolana,needTicket:!!s.needTicket,name:s.name}});
-  log('ขั้น 2/2: ลงทะเบียนสมบัติ 12 ชิ้น (เซ็นอีกครั้ง)…');
-  const r=await (await game.addSpots(list,tx)).wait(); log('tx: '+r.hash,'ok');
+  const r=await send(ethereum,prov,me,{to:addr,data:GI.encodeFunctionData('addSpots',[list])},3500000n,'ขั้น 2/2'); log('ลงทะเบียนสมบัติแล้ว','ok');
   const key=rnd(16), enc={}; const te=new TextEncoder();
   for(const [id,c] of Object.entries(codes)){const b=te.encode(c);enc[id]=b64(b.map((x,i)=>x^key[i%16]))}
   const cfg={chainId:CHAIN,chainName:N.name,rpc:N.rpc,explorer:N.explorer,
@@ -84,6 +92,6 @@ document.getElementById('go').onclick=async()=>{
   document.getElementById('dlCfg').onclick=()=>save('config.js',cfgText); document.getElementById('dlBak').onclick=()=>save('deployment-backup.json',bak);
   try{localStorage.setItem('isles_deploy_backup',bak)}catch(e){}
   log('เสร็จแล้ว ✔ ส่ง config.js ให้ Claude ได้เลย','ok');
- }catch(e){log('ผิดพลาด: '+(e.shortMessage||e.message),'err');btn.disabled=false}
+ }catch(e){console.error(e);log('ผิดพลาด: '+errText(e),'err');btn.disabled=false}
 };
 </script></body></html>
