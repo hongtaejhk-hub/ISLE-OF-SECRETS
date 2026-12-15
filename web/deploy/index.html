@@ -56,7 +56,17 @@ async function send(ethereum,prov,from,o,fallbackGas,label){
  const gp=(await prov.getFeeData()).gasPrice;
  const p={from,data:o.data,gas:hx(gas),gasPrice:hx(gp)}; if(o.to)p.to=o.to;
  log(`${label}: รอเซ็นในกระเป๋า… (gas ${gas})`);
- const h=await ethereum.request({method:'eth_sendTransaction',params:[p]}); log('tx: '+h);
+ let h;
+ try{h=await ethereum.request({method:'eth_sendTransaction',params:[p]})}
+ catch(e){ if(!(e&&(e.code===4100||/not been authorized/i.test(e.message||''))))throw e;
+  // MetaMask: the site's permission doesn't cover this account/network yet -> ask again, then retry once
+  log('กระเป๋ายังไม่อนุญาต → ขอสิทธิ์ใหม่: ใน MetaMask ให้ติ๊กบัญชีนี้และเครือข่าย KUB แล้วกด Connect/Update');
+  await ethereum.request({method:'wallet_requestPermissions',params:[{eth_accounts:{}}]});
+  try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:hx((await prov.getNetwork()).chainId)}]})}catch(_){}
+  const a=await ethereum.request({method:'eth_requestAccounts'});
+  if(a&&a[0]&&a[0].toLowerCase()!==from.toLowerCase())throw new Error('บัญชีที่อนุญาตไม่ตรงกับ '+from+' · เลือกบัญชีนี้ใน MetaMask แล้วกดใหม่');
+  log(label+': เซ็นอีกครั้ง…'); h=await ethereum.request({method:'eth_sendTransaction',params:[p]}) }
+ log('tx: '+h);
  const r=await prov.waitForTransaction(h,1,300000); if(!r||r.status!==1)throw new Error('ธุรกรรมล้มเหลวบนเชน: '+h); return r}
 document.getElementById('go').onclick=async()=>{
  const btn=document.getElementById('go');btn.disabled=true;document.getElementById('log').textContent='เริ่ม…';
@@ -64,13 +74,14 @@ document.getElementById('go').onclick=async()=>{
   const ethereum=await getWallet(); if(pick)log('ใช้กระเป๋า: '+pick.info.name);
   if(!ethereum){document.getElementById('nowallet').hidden=false;throw new Error('ไม่พบกระเป๋าในเบราว์เซอร์นี้ (ดูวิธีแก้ด้านบน)')}
   const C=await (await fetch('contract.json')).json();
-  const accs=await ethereum.request({method:'eth_requestAccounts'});
+  let accs=await ethereum.request({method:'eth_requestAccounts'});
   const CHAIN=Number(document.querySelector('input[name=net]:checked').value), N=NETS[CHAIN]; log('เครือข่าย: '+N.name);
   try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:N.hex}]})}
   catch(e){await ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:N.hex,chainName:N.name,nativeCurrency:{name:'KUB',symbol:N.sym,decimals:18},rpcUrls:N.rpc,blockExplorerUrls:[N.explorer]}]})}
+  accs=await ethereum.request({method:'eth_requestAccounts'}); // re-confirm permission on the new network
   const prov=new ethers.BrowserProvider(ethereum), net=await prov.getNetwork();
   if(Number(net.chainId)!==CHAIN) throw new Error(`ยังไม่ได้อยู่บน ${N.name} (chain ${CHAIN}) · สลับเครือข่ายในกระเป๋าแล้วลองใหม่`);
-  const me=(await ethereum.request({method:'eth_accounts'}))[0]||accs[0];
+  const me=ethers.getAddress((await ethereum.request({method:'eth_accounts'}))[0]||accs[0]);
   const bal=await prov.getBalance(me), gp=(await prov.getFeeData()).gasPrice;
   log(`กระเป๋า ${me}\nยอด ${ethers.formatEther(bal)} ${N.sym} · gasPrice ${ethers.formatUnits(gp,'gwei')} gwei`);
   const need=(CHAIN===96?7000000n:8000000n)*gp*12n/10n; log(`ต้องมี ${N.sym} ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
