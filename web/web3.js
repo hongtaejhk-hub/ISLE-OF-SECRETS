@@ -43,7 +43,7 @@ async function rpc(fn) {
  for (let t = 0; t < CFG.rpc.length; t++) { try { return await fn() } catch (e) { if (e && (e.code === 'CALL_EXCEPTION' || e.code === 'BAD_DATA')) throw e; rpcIdx = (rpcIdx + 1) % CFG.rpc.length; makeRead() } }
  return fn();
 }
-async function legacy() { const fd = await rpc(() => read.getFeeData()); return { type: 0, gasPrice: fd.gasPrice } } // KUB: legacy tx, gasPrice from chain
+async function legacy() { const fd = await rpc(() => read.getFeeData()); return { gasPrice: fd.gasPrice } } // KUB: legacy tx, gasPrice from chain
 
 window.addEventListener('eip6963:announceProvider', e => { const d = e.detail; if (d && d.info && d.provider) { wallets.set(d.info.uuid, d); renderWallets() } });
 function renderWallets() {
