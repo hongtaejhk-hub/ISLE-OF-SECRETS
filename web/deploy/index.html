@@ -16,7 +16,7 @@ textarea{width:100%;height:160px;font:12px ui-monospace,monospace;background:#07
 <div class="card"><div style="display:flex;gap:10px;margin-bottom:12px">
  <label style="flex:1;padding:10px;border:2px solid #c98a22;border-radius:10px;cursor:pointer"><input type="radio" name="net" value="96" checked> <b>KUB Mainnet</b><br><small>ของจริง · ใช้ KUB จริง · ใช้ส่งงาน</small></label>
  <label style="flex:1;padding:10px;border:2px solid #4a8;border-radius:10px;cursor:pointer"><input type="radio" name="net" value="25925"> <b>KUB Testnet</b><br><small>ทดลองฟรี · ใช้ tKUB · ได้ USDT ทดลอง 10</small></label></div>
- <button id="go">1) เชื่อมกระเป๋า แล้ว Deploy</button>
+ <div id="wl" style="margin-bottom:12px"></div><button id="go">1) เชื่อมกระเป๋า แล้ว Deploy</button>
  <div id="nowallet" hidden style="margin-top:12px"><b>ไม่พบกระเป๋าในเบราว์เซอร์นี้</b> เลือกอย่างใดอย่างหนึ่ง:<br>
  📱 มือถือ: <a id="mmLink" href="https://metamask.app.link/dapp/secret-isles.vercel.app/deploy/">เปิดหน้านี้ในแอป MetaMask</a><br>
  💻 คอม: ติดตั้งส่วนขยาย <a href="https://metamask.io/download/" target="_blank" rel="noopener">MetaMask</a> แล้วรีเฟรชหน้านี้</div></div>
@@ -39,13 +39,17 @@ const log=(m,c)=>{const l=document.getElementById('log');l.innerHTML+= '\n'+(c?`
 const b64=u=>btoa(String.fromCharCode(...u)), b64url=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
 // EIP-6963 wallet discovery + wait for late injection
-let found=null;addEventListener('eip6963:announceProvider',e=>{if(!found||/metamask/i.test(e.detail.info.name))found=e.detail.provider});dispatchEvent(new Event('eip6963:requestProvider'));
-async function getWallet(){for(let i=0;i<15;i++){if(found)return found;if(window.ethereum)return window.ethereum;await new Promise(r=>setTimeout(r,200))}return null}
+const wallets=[];let pick=null,userPicked=false;
+addEventListener('eip6963:announceProvider',e=>{const d=e.detail;if(wallets.some(w=>w.info.uuid===d.info.uuid))return;wallets.push(d);renderWallets()});dispatchEvent(new Event('eip6963:requestProvider'));
+function renderWallets(){const el=document.getElementById('wl');if(!el)return;if(!userPicked)pick=wallets.find(w=>/metamask/i.test(w.info.name))||wallets.find(w=>!/phantom/i.test(w.info.name))||wallets[0];
+ el.innerHTML='<small>เลือกกระเป๋าที่จะใช้ (ห้ามเลือก Phantom เพราะไม่รองรับ KUB Chain):</small><br>'+wallets.map((w,i)=>`<label style="display:inline-flex;align-items:center;gap:6px;margin:6px 10px 0 0;cursor:pointer"><input type="radio" name="wal" value="${i}" ${w===pick?'checked':''}><img src="${w.info.icon}" width="20" height="20" alt="">${w.info.name}</label>`).join('');
+ el.querySelectorAll('input').forEach(x=>x.onchange=()=>{pick=wallets[+x.value];userPicked=true})}
+async function getWallet(){for(let i=0;i<15;i++){if(pick)return pick.provider;if(wallets.length){renderWallets();return pick.provider}if(window.ethereum&&i>4)return window.ethereum;await new Promise(r=>setTimeout(r,200))}return window.ethereum||null}
 setTimeout(async()=>{if(!(await getWallet()))document.getElementById('nowallet').hidden=false},1500);
 function save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click()}
 const hx=v=>'0x'+BigInt(v).toString(16);
 function errText(e){const parts=[e.shortMessage,e.message,e.info&&e.info.error&&e.info.error.message,e.error&&e.error.message,e.data&&e.data.message,e.code&&('code '+e.code)].filter(Boolean);
- if(/reject|denied|4001/i.test(parts.join(' ')))return 'คุณกดยกเลิกในกระเป๋า';return [...new Set(parts)].join(' · ').slice(0,400)}
+ const t=parts.join(' ');if(/4100|not been authorized/i.test(t))return 'กระเป๋านี้ไม่อนุญาตให้เซ็น (code 4100): เลือกกระเป๋าตัวอื่นด้านบน เช่น MetaMask หรือเปิดกระเป๋าแล้วอนุญาตเว็บนี้ ('+t.slice(0,120)+')';if(/reject|denied|4001/i.test(t))return 'คุณกดยกเลิกในกระเป๋า';return [...new Set(parts)].join(' · ').slice(0,400)}
 // send via the wallet's plain eth_sendTransaction (works with MetaMask, KUB Wallet, OKX, Bitget…)
 async function send(ethereum,prov,from,o,fallbackGas,label){
  let gas; try{gas=(await prov.estimateGas({from,...o}))*13n/10n}catch(e){gas=fallbackGas}
@@ -57,16 +61,16 @@ async function send(ethereum,prov,from,o,fallbackGas,label){
 document.getElementById('go').onclick=async()=>{
  const btn=document.getElementById('go');btn.disabled=true;document.getElementById('log').textContent='เริ่ม…';
  try{
-  const ethereum=await getWallet();
+  const ethereum=await getWallet(); if(pick)log('ใช้กระเป๋า: '+pick.info.name);
   if(!ethereum){document.getElementById('nowallet').hidden=false;throw new Error('ไม่พบกระเป๋าในเบราว์เซอร์นี้ (ดูวิธีแก้ด้านบน)')}
   const C=await (await fetch('contract.json')).json();
-  await ethereum.request({method:'eth_requestAccounts'});
+  const accs=await ethereum.request({method:'eth_requestAccounts'});
   const CHAIN=Number(document.querySelector('input[name=net]:checked').value), N=NETS[CHAIN]; log('เครือข่าย: '+N.name);
   try{await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:N.hex}]})}
   catch(e){await ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:N.hex,chainName:N.name,nativeCurrency:{name:'KUB',symbol:N.sym,decimals:18},rpcUrls:N.rpc,blockExplorerUrls:[N.explorer]}]})}
   const prov=new ethers.BrowserProvider(ethereum), net=await prov.getNetwork();
   if(Number(net.chainId)!==CHAIN) throw new Error(`ยังไม่ได้อยู่บน ${N.name} (chain ${CHAIN}) · สลับเครือข่ายในกระเป๋าแล้วลองใหม่`);
-  const signer=await prov.getSigner(), me=await signer.getAddress();
+  const me=(await ethereum.request({method:'eth_accounts'}))[0]||accs[0];
   const bal=await prov.getBalance(me), gp=(await prov.getFeeData()).gasPrice;
   log(`กระเป๋า ${me}\nยอด ${ethers.formatEther(bal)} ${N.sym} · gasPrice ${ethers.formatUnits(gp,'gwei')} gwei`);
   const need=(CHAIN===96?7000000n:8000000n)*gp*12n/10n; log(`ต้องมี ${N.sym} ประมาณ ${Number(ethers.formatEther(need)).toFixed(3)} (deploy + ลงทะเบียนสมบัติ)`);
